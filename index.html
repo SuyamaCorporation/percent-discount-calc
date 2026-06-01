@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>値引き計算 — アプリ工場 #205</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  input:focus, select:focus { outline: none; box-shadow: 0 0 0 3px rgba(16,185,129,0.3); }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+  .fade-in { animation: fadeIn 0.3s ease both; }
+  @keyframes popIn { 0%{transform:scale(0.94);opacity:0;} 100%{transform:scale(1);opacity:1;} }
+  .pop-in { animation: popIn 0.3s ease both; }
+  .saving-dot { animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+  .compare-card { border: 2px solid transparent; transition: border-color 0.2s, box-shadow 0.2s; }
+  .compare-card:hover { border-color: #6ee7b7; box-shadow: 0 4px 12px rgba(16,185,129,0.12); }
+  .best-deal { border-color: #10b981 !important; box-shadow: 0 4px 16px rgba(16,185,129,0.2) !important; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50 min-h-screen">
+
+<header class="bg-gradient-to-r from-green-600 via-emerald-600 to-teal-600 text-white shadow-xl">
+  <div class="max-w-3xl mx-auto px-6 py-10">
+    <div class="flex items-center gap-3 mb-3">
+      <span class="text-3xl">🏷️</span>
+      <span class="text-sm bg-white/20 px-3 py-1 rounded-full font-medium">アプリ工場 #205</span>
+    </div>
+    <h1 class="text-3xl md:text-4xl font-bold mb-2">値引き計算</h1>
+    <p class="text-emerald-100 text-base">%・円引き・税込対応。比較モードで最大5件を並べて最安値を一目で確認。</p>
+  </div>
+</header>
+
+<main class="max-w-3xl mx-auto px-4 py-7 space-y-5">
+
+  <!-- Mode switch -->
+  <div class="flex gap-3">
+    <button id="btnSingle" aria-pressed="true"
+      class="mode-btn flex-1 py-2 rounded-xl font-bold text-sm transition bg-emerald-600 text-white shadow">
+      🧮 単体計算
+    </button>
+    <button id="btnCompare" aria-pressed="false"
+      class="mode-btn flex-1 py-2 rounded-xl font-bold text-sm transition bg-white text-slate-600 border-2 border-slate-200">
+      📊 比較モード（最大5件）
+    </button>
+  </div>
+
+  <!-- Single mode -->
+  <div id="singleMode">
+    <section class="bg-white rounded-2xl shadow-lg p-6 fade-in" aria-labelledby="singleLabel">
+      <h2 id="singleLabel" class="text-base font-bold text-slate-700 mb-5">計算条件</h2>
+
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div>
+          <label for="origPrice" class="block text-xs text-slate-500 mb-1">元値（円）</label>
+          <input id="origPrice" type="number" min="0" value="1000" aria-label="元値"
+            class="w-full px-3 py-2.5 border-2 border-slate-200 rounded-xl text-slate-800 font-mono text-base transition" />
+        </div>
+        <div>
+          <label for="discountType" class="block text-xs text-slate-500 mb-1">値引き種別</label>
+          <select id="discountType" aria-label="値引き種別"
+            class="w-full px-3 py-2.5 border-2 border-slate-200 rounded-xl text-slate-700 transition">
+            <option value="pct">% (パーセント引き)</option>
+            <option value="yen">円 (定額引き)</option>
+          </select>
+        </div>
+        <div>
+          <label for="discountVal" class="block text-xs text-slate-500 mb-1" id="discountValLabel">値引き値 (%)</label>
+          <input id="discountVal" type="number" min="0" value="20" aria-label="値引き値"
+            class="w-full px-3 py-2.5 border-2 border-slate-200 rounded-xl text-slate-800 font-mono text-base transition" />
+        </div>
+        <div>
+          <label for="taxRate" class="block text-xs text-slate-500 mb-1">税率</label>
+          <select id="taxRate" aria-label="税率"
+            class="w-full px-3 py-2.5 border-2 border-slate-200 rounded-xl text-slate-700 transition">
+            <option value="0">非課税 (0%)</option>
+            <option value="8">軽減税率 (8%)</option>
+            <option value="10" selected>標準税率 (10%)</option>
+            <option value="custom">カスタム…</option>
+          </select>
+        </div>
+      </div>
+      <div id="customTaxWrap" class="hidden mb-4">
+        <label for="customTax" class="block text-xs text-slate-500 mb-1">カスタム税率 (%)</label>
+        <input id="customTax" type="number" min="0" max="99" value="15" aria-label="カスタム税率"
+          class="w-40 px-3 py-2.5 border-2 border-slate-200 rounded-xl text-slate-800 font-mono transition" />
+      </div>
+
+      <!-- Result -->
+      <div id="singleResult" class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 pop-in">
+        <!-- injected -->
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="bg-white rounded-2xl shadow-lg p-5" aria-labelledby="histLabel">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="histLabel" class="text-sm font-bold text-slate-600">🕒 履歴</h2>
+        <button id="btnClearHist" class="text-xs text-rose-400 hover:text-rose-600 transition" aria-label="履歴クリア">クリア</button>
+      </div>
+      <ul id="histList" class="space-y-1.5" role="list"></ul>
+      <p id="histEmpty" class="text-xs text-slate-400">まだ履歴がありません</p>
+    </section>
+  </div>
+
+  <!-- Compare mode -->
+  <div id="compareMode" class="hidden space-y-4">
+    <section class="bg-white rounded-2xl shadow-lg p-6" aria-labelledby="compareLabel">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="compareLabel" class="text-base font-bold text-slate-700">商品比較（最大5件）</h2>
+        <button id="btnAddItem" aria-label="商品を追加"
+          class="text-sm px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium transition">
+          ＋ 追加
+        </button>
+      </div>
+      <div id="compareItems" class="space-y-3"></div>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-lg p-5" aria-labelledby="compareResultLabel">
+      <h2 id="compareResultLabel" class="text-sm font-bold text-slate-600 mb-4">📊 比較結果</h2>
+      <div id="compareResults" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </section>
+  </div>
+
+</main>
+
+<footer class="text-center text-xs text-emerald-400 py-4">
+  アプリ工場 #205 — 値引き計算 | 履歴は localStorage に保存 | MIT License
+</footer>
+
+<script>
+const STORAGE_KEY = 'app-factory-percent-discount-calc-v1';
+
+const origPrice   = document.getElementById('origPrice');
+const discountType = document.getElementById('discountType');
+const discountVal  = document.getElementById('discountVal');
+const taxRate      = document.getElementById('taxRate');
+const customTaxWrap = document.getElementById('customTaxWrap');
+const customTax    = document.getElementById('customTax');
+const singleResult = document.getElementById('singleResult');
+const histList     = document.getElementById('histList');
+const histEmpty    = document.getElementById('histEmpty');
+const compareItems = document.getElementById('compareItems');
+const compareResults = document.getElementById('compareResults');
+const discountValLabel = document.getElementById('discountValLabel');
+
+let mode = 'single';
+let history = [];
+let compareData = [
+  { name:'商品A', orig:1000, type:'pct', disc:10, tax:10 },
+  { name:'商品B', orig:980,  type:'pct', disc:5,  tax:10 },
+];
+
+function getEffectiveTax() {
+  if (taxRate.value === 'custom') return parseFloat(customTax.value) || 0;
+  return parseFloat(taxRate.value);
+}
+
+function calcDiscount(orig, type, disc, tax) {
+  const discAmt = type === 'pct'
+    ? orig * (Math.min(Math.max(disc,0),100) / 100)
+    : Math.min(Math.max(disc,0), orig);
+  const afterDisc = Math.max(0, orig - discAmt);
+  const taxAmt = afterDisc * (tax / 100);
+  const withTax = afterDisc + taxAmt;
+  const savingsPct = orig > 0 ? (discAmt / orig * 100) : 0;
+  return {
+    orig, discAmt, afterDisc, taxAmt, withTax,
+    savingsPct: Math.round(savingsPct * 10) / 10
+  };
+}
+
+function fmt(n) {
+  return Math.round(n).toLocaleString('ja-JP') + ' 円';
+}
+
+function renderSingleResult(r) {
+  const cards = [
+    { label:'値引き後', val: fmt(r.afterDisc), color:'bg-emerald-50 text-emerald-700', emoji:'💰' },
+    { label:'税込価格', val: fmt(r.withTax),   color:'bg-teal-50 text-teal-700',     emoji:'🧾' },
+    { label:'節約額',   val: fmt(r.discAmt),   color:'bg-green-50 text-green-700',   emoji:'✂️' },
+    { label:'実質割引率',val: r.savingsPct + '%', color:'bg-lime-50 text-lime-700', emoji:'📉' },
+  ];
+  singleResult.innerHTML = cards.map(c =>
+    `<div class="${c.color} rounded-xl p-3 text-center fade-in">
+      <div class="text-xl mb-1">${c.emoji}</div>
+      <div class="text-xs font-medium opacity-70 mb-1">${c.label}</div>
+      <div class="text-lg font-bold">${c.val}</div>
+    </div>`
+  ).join('');
+}
+
+let saveTimer = null;
+function calcSingle(addHistory = false) {
+  const orig = parseFloat(origPrice.value) || 0;
+  const disc = parseFloat(discountVal.value) || 0;
+  const type = discountType.value;
+  const tax  = getEffectiveTax();
+  const r = calcDiscount(orig, type, disc, tax);
+  renderSingleResult(r);
+
+  if (addHistory && orig > 0) {
+    const entry = {
+      orig, type, disc, tax,
+      afterDisc: r.afterDisc, withTax: r.withTax, savingsPct: r.savingsPct,
+      time: new Date().toLocaleTimeString('ja-JP', { hour:'2-digit', minute:'2-digit' })
+    };
+    history.unshift(entry);
+    if (history.length > 15) history.pop();
+    renderHistory();
+  }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 500);
+}
+
+function renderHistory() {
+  if (history.length === 0) {
+    histList.innerHTML = '';
+    histEmpty.style.display = '';
+    return;
+  }
+  histEmpty.style.display = 'none';
+  histList.innerHTML = history.map((h, i) => {
+    const typeLabel = h.type === 'pct' ? `${h.disc}%引き` : `${h.disc}円引き`;
+    return `<li role="listitem" class="flex items-center gap-2 text-xs px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer"
+      data-idx="${i}">
+      <span class="text-emerald-600 font-semibold">${h.orig.toLocaleString()}円</span>
+      <span class="text-slate-500">→</span>
+      <span class="font-semibold text-teal-700">${Math.round(h.withTax).toLocaleString()}円(税込)</span>
+      <span class="bg-emerald-200 text-emerald-800 px-1.5 rounded">${typeLabel}</span>
+      <span class="ml-auto text-slate-400">${h.time}</span>
+    </li>`;
+  }).join('');
+  histList.querySelectorAll('li').forEach(li => {
+    li.addEventListener('click', () => {
+      const h = history[parseInt(li.dataset.idx)];
+      origPrice.value  = h.orig;
+      discountType.value = h.type;
+      discountVal.value  = h.disc;
+      taxRate.value = [0,8,10].includes(h.tax) ? h.tax : 'custom';
+      if (taxRate.value === 'custom') { customTaxWrap.classList.remove('hidden'); customTax.value = h.tax; }
+      else { customTaxWrap.classList.add('hidden'); }
+      updateDiscountLabel();
+      calcSingle(false);
+    });
+  });
+}
+
+// Compare mode
+function buildCompareItems() {
+  compareItems.innerHTML = compareData.map((item, i) =>
+    `<div class="grid grid-cols-5 gap-2 items-end" data-idx="${i}">
+      <div class="col-span-1">
+        <label class="block text-xs text-slate-500 mb-1">商品名</label>
+        <input type="text" value="${item.name}" data-field="name"
+          class="w-full px-2 py-2 border-2 border-slate-200 rounded-lg text-sm transition compare-input" aria-label="商品名${i+1}" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">元値(円)</label>
+        <input type="number" value="${item.orig}" data-field="orig"
+          class="w-full px-2 py-2 border-2 border-slate-200 rounded-lg text-sm font-mono transition compare-input" aria-label="元値${i+1}" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">種別</label>
+        <select data-field="type" class="w-full px-2 py-2 border-2 border-slate-200 rounded-lg text-sm transition compare-input" aria-label="種別${i+1}">
+          <option value="pct" ${item.type==='pct'?'selected':''}>%</option>
+          <option value="yen" ${item.type==='yen'?'selected':''}>円</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">値引き</label>
+        <input type="number" value="${item.disc}" data-field="disc"
+          class="w-full px-2 py-2 border-2 border-slate-200 rounded-lg text-sm font-mono transition compare-input" aria-label="値引き${i+1}" />
+      </div>
+      <div class="flex gap-1">
+        <div class="flex-1">
+          <label class="block text-xs text-slate-500 mb-1">税率%</label>
+          <input type="number" value="${item.tax}" data-field="tax"
+            class="w-full px-2 py-2 border-2 border-slate-200 rounded-lg text-sm font-mono transition compare-input" aria-label="税率${i+1}" />
+        </div>
+        ${compareData.length > 1 ? `<button class="mt-5 px-2 py-2 text-rose-400 hover:text-rose-600 transition compare-del" aria-label="削除">✕</button>` : ''}
+      </div>
+    </div>`
+  ).join('');
+
+  compareItems.querySelectorAll('.compare-input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      const row = e.target.closest('[data-idx]');
+      const idx = parseInt(row.dataset.idx);
+      const field = e.target.dataset.field;
+      compareData[idx][field] = field === 'name' ? e.target.value : parseFloat(e.target.value) || 0;
+      calcCompare();
+      save();
+    });
+  });
+  compareItems.querySelectorAll('.compare-del').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-idx]');
+      const idx = parseInt(row.dataset.idx);
+      compareData.splice(idx, 1);
+      buildCompareItems();
+      calcCompare();
+      save();
+    });
+  });
+}
+
+function calcCompare() {
+  const results = compareData.map(item => ({
+    ...item,
+    ...calcDiscount(item.orig, item.type, item.disc, item.tax)
+  }));
+  const best = results.reduce((a, b) => a.withTax < b.withTax ? a : b);
+  compareResults.innerHTML = results.map(r => {
+    const isBest = r === best;
+    const discLabel = r.type === 'pct' ? `${r.disc}%引き` : `${r.disc}円引き`;
+    return `<div class="compare-card rounded-xl p-4 bg-white ${isBest ? 'best-deal' : 'border-2 border-slate-100'}">
+      ${isBest ? '<div class="text-xs bg-emerald-500 text-white px-2 py-0.5 rounded-full inline-block mb-2 font-bold">🏆 最安値</div>' : ''}
+      <div class="text-base font-bold text-slate-800 mb-1">${r.name}</div>
+      <div class="text-xs text-slate-500 mb-2">${r.orig.toLocaleString()}円 / ${discLabel} / 税${r.tax}%</div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-emerald-50 rounded-lg p-2 text-center">
+          <div class="text-emerald-600 font-semibold">値引後</div>
+          <div class="font-bold text-slate-800">${Math.round(r.afterDisc).toLocaleString()}円</div>
+        </div>
+        <div class="bg-teal-50 rounded-lg p-2 text-center">
+          <div class="text-teal-600 font-semibold">税込</div>
+          <div class="font-bold text-slate-800">${Math.round(r.withTax).toLocaleString()}円</div>
+        </div>
+        <div class="bg-green-50 rounded-lg p-2 text-center">
+          <div class="text-green-600 font-semibold">節約</div>
+          <div class="font-bold text-slate-800">${Math.round(r.discAmt).toLocaleString()}円</div>
+        </div>
+        <div class="bg-lime-50 rounded-lg p-2 text-center">
+          <div class="text-lime-600 font-semibold">割引率</div>
+          <div class="font-bold text-slate-800">${r.savingsPct}%</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateDiscountLabel() {
+  discountValLabel.textContent = discountType.value === 'pct' ? '値引き値 (%)' : '値引き値 (円)';
+}
+
+// Mode switching
+document.getElementById('btnSingle').addEventListener('click', () => {
+  mode = 'single';
+  document.getElementById('singleMode').classList.remove('hidden');
+  document.getElementById('compareMode').classList.add('hidden');
+  document.getElementById('btnSingle').className = 'mode-btn flex-1 py-2 rounded-xl font-bold text-sm transition bg-emerald-600 text-white shadow';
+  document.getElementById('btnCompare').className = 'mode-btn flex-1 py-2 rounded-xl font-bold text-sm transition bg-white text-slate-600 border-2 border-slate-200';
+});
+document.getElementById('btnCompare').addEventListener('click', () => {
+  mode = 'compare';
+  document.getElementById('singleMode').classList.add('hidden');
+  document.getElementById('compareMode').classList.remove('hidden');
+  document.getElementById('btnSingle').className = 'mode-btn flex-1 py-2 rounded-xl font-bold text-sm transition bg-white text-slate-600 border-2 border-slate-200';
+  document.getElementById('btnCompare').className = 'mode-btn flex-1 py-2 rounded-xl font-bold text-sm transition bg-emerald-600 text-white shadow';
+  buildCompareItems();
+  calcCompare();
+});
+document.getElementById('btnAddItem').addEventListener('click', () => {
+  if (compareData.length >= 5) return;
+  compareData.push({ name:`商品${String.fromCharCode(65+compareData.length)}`, orig:1000, type:'pct', disc:10, tax:10 });
+  buildCompareItems();
+  calcCompare();
+  save();
+});
+
+// Single mode events
+[origPrice, discountType, discountVal, taxRate, customTax].forEach(el => {
+  el.addEventListener('input', () => { updateDiscountLabel(); calcSingle(false); });
+  el.addEventListener('change', () => { updateDiscountLabel(); calcSingle(false); });
+});
+[origPrice, discountVal].forEach(el => {
+  el.addEventListener('blur', () => calcSingle(true));
+});
+taxRate.addEventListener('change', () => {
+  customTaxWrap.classList.toggle('hidden', taxRate.value !== 'custom');
+});
+document.getElementById('btnClearHist').addEventListener('click', () => {
+  history = []; renderHistory(); save();
+});
+
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, history, compareData })); } catch(e) {}
+}
+
+(function init() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    if (Array.isArray(saved.history)) history = saved.history;
+    if (Array.isArray(saved.compareData) && saved.compareData.length) compareData = saved.compareData;
+  } catch(e) {}
+  updateDiscountLabel();
+  calcSingle(false);
+  renderHistory();
+})();
+</script>
+</body>
+</html>
